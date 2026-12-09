@@ -200,8 +200,8 @@ You need Python 3.11 and about five minutes.
 **1. Get the code and install it**
 
 ```bash
-git clone https://github.com/<your-username>/prospect-copilot.git
-cd prospect-copilot
+git clone https://github.com/varunb1996/Prospect-Copilot.git
+cd Prospect-Copilot
 python -m venv .venv
 ```
 
