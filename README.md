@@ -1,5 +1,11 @@
 # Prospect Copilot
 
+**Live app: [prospect-copilot.onrender.com](https://prospect-copilot.onrender.com)**
+
+It runs on Render's free plan, so the first visit after a quiet spell takes about a minute while
+the server wakes up. The demo shares one free model allowance (50 requests a day) between everyone
+who uses it, and its data is wiped whenever the server restarts, so export anything you want to keep.
+
 Prospect Copilot does the slow first hour of B2B prospecting for you. You tell it what you sell and
 who you want to sell to. It goes and finds real companies that match, reads their websites, scores
 each one against your ideal customer profile, and writes a short first email that opens with a
@@ -427,7 +433,8 @@ At the end it prints one line per account with its score and what happened to it
 
 ## Deploying on Render
 
-The repo includes a `render.yaml`, so Render can set everything up from it.
+This repo's own copy runs at [prospect-copilot.onrender.com](https://prospect-copilot.onrender.com).
+The repo includes a `render.yaml`, so Render can set up your own copy from it.
 
 1. Push the code to GitHub (your `.env`, the caches and the lead database are ignored and stay on
    your machine).
