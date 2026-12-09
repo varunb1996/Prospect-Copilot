@@ -26,7 +26,7 @@ from prospect_copilot.config import (
 )
 from prospect_copilot.discover import candidates_from_csv
 from prospect_copilot.ledger import STATUSES, Ledger
-from prospect_copilot.llm import LLMClient, LLMError, key_status
+from prospect_copilot.llm import LLMClient, LLMError
 from prospect_copilot.logging_setup import CallbackHandler, setup_logging
 from prospect_copilot.paths import DEFAULT_CONFIG
 from prospect_copilot.pipeline import Pipeline
@@ -42,11 +42,6 @@ def get_ledger() -> Ledger:
 
 
 ledger = get_ledger()
-
-
-@st.cache_data(ttl=60, show_spinner=False)
-def cached_key_status():
-    return key_status()
 
 # ------------------------------------------------------------------ state
 if "cfg_text" not in st.session_state:
@@ -67,17 +62,8 @@ cfg = current_cfg()
 with st.sidebar:
     st.title("Prospect Copilot")
     key_ok = bool(settings.api_key())
-    st.markdown("**Language model**")
-    if key_ok:
-        st.caption(f"Connected to OpenRouter using `{settings.model()}`.")
-        q = cached_key_status()
-        if q:
-            st.progress(min(1.0, (q.get("used") or 0) / max(1, q.get("limit") or 1)),
-                        text=f"{q.get('remaining')} of {q.get('limit')} free requests left today")
-    else:
-        st.error("No OpenRouter key found. Add OPENROUTER_API_KEY to .env, or to your host's environment variables.")
-    if settings.fallback_models():
-        st.caption("If it's busy, the app tries: " + ", ".join(settings.fallback_models()))
+    if not key_ok:
+        st.error("No API key found. Add OPENROUTER_API_KEY to .env, or to your host's environment variables.")
     if cfg:
         st.markdown("**Targeting**")
         st.caption(

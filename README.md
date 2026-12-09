@@ -341,8 +341,8 @@ Load either one from **Setup** to see how different the results look.
 ## The free tier, honestly
 
 Free OpenRouter models come with limits. On a free account you get **50 model requests a day**
-(1,000 if you've ever bought $10 of credit) and about 20 a minute. The sidebar shows how many you
-have left today.
+(1,000 if you've ever bought $10 of credit) and about 20 a minute. You can see how many you have
+left today on your [OpenRouter activity page](https://openrouter.ai/activity).
 
 A run costs about one request per segment for the search check, plus two or three per account that
 gets scored and drafted. A run of 3 accounts across 4 segments used 20 requests. The AI visibility
