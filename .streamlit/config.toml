@@ -1,0 +1,30 @@
+# "Survey map" theme: cool map paper, slate ink, one hi-vis ochre accent (applied in ui_theme.py).
+[theme]
+base = "light"
+primaryColor = "#1F4A5A"
+backgroundColor = "#E8EDEE"
+secondaryBackgroundColor = "#DCE4E6"
+textColor = "#1C2B33"
+linkColor = "#1F4A5A"
+borderColor = "#B9C8CE"
+showWidgetBorder = true
+baseRadius = "4px"
+baseFontSize = 16
+font = "Atkinson Hyperlegible:https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap, sans-serif"
+headingFont = "Big Shoulders Display:https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@500;700;800&display=swap, sans-serif"
+headingFontWeights = [800, 700, 700]
+headingFontSizes = ["3.4rem", "2.1rem", "1.5rem"]
+
+[theme.sidebar]
+backgroundColor = "#1C2B33"
+secondaryBackgroundColor = "#263942"
+textColor = "#DCE6E9"
+borderColor = "#3A515B"
+primaryColor = "#E3A21A"
+
+[server]
+maxUploadSize = 20
+headless = true
+
+[browser]
+gatherUsageStats = false

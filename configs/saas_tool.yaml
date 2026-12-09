@@ -1,0 +1,43 @@
+seller:
+  name: Rotaquill
+  description: >-
+    Rotaquill is a SaaS workforce scheduling and time-tracking tool for businesses with hourly staff
+    across many locations. Managers build rosters in minutes, staff swap shifts in a mobile app, and
+    payroll exports are automatic. Priced per active employee per month.
+  value_proposition: >-
+    Cut roster-building time by 70% and overtime costs by 10-15% across every location.
+  website: rotaquill.example
+  competitors:
+    - Deputy
+    - When I Work
+    - Homebase
+    - 7shifts
+segments:
+  - name: Restaurant groups
+    keywords: [restaurant group, restaurant chain, hospitality group]
+  - name: Aged care providers
+    keywords: [aged care provider, senior living operator, care homes group]
+  - name: Fitness chains
+    keywords: [gym chain, fitness club chain]
+countries:
+  - US
+  - Canada
+  - Australia
+scoring_rubric:
+  - criterion: Multi-location
+    weight: 35
+    description: 5+ venues, facilities or clubs.
+  - criterion: Hourly workforce
+    weight: 25
+    description: Large share of shift-based hourly staff.
+  - criterion: Target geography
+    weight: 15
+    description: Operates in the US, Canada or Australia.
+  - criterion: Growth signals
+    weight: 15
+    description: Opening new locations, hiring, acquisitions.
+  - criterion: Size fit
+    weight: 10
+    description: 50-5000 employees.
+min_score_for_outreach: 60
+targets_per_segment: 10

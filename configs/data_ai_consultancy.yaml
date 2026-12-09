@@ -1,0 +1,41 @@
+seller:
+  name: Trascombe Data Partners
+  description: >-
+    Trascombe Data Partners is a boutique data and AI consultancy for mid-market retailers and logistics
+    firms. We build modern data stacks (dbt, Snowflake/BigQuery), demand forecasting models and
+    GenAI copilots for operations teams, delivered by a senior team in fixed-scope sprints.
+  value_proposition: >-
+    Forecast accuracy and stock availability improvements within 90 days, without hiring a data team.
+  website: trascombe.example
+  competitors:
+    - Thoughtworks
+    - Slalom
+    - Fractal Analytics
+segments:
+  - name: Retail chains
+    keywords: [retail chain, supermarket chain, fashion retailer stores]
+  - name: Logistics providers
+    keywords: [logistics company, third-party logistics, freight forwarder]
+  - name: Food distributors
+    keywords: [food distributor, foodservice distribution company]
+countries:
+  - Australia
+  - United Kingdom
+scoring_rubric:
+  - criterion: Multi-location operations
+    weight: 30
+    description: Many stores, depots or warehouses.
+  - criterion: Segment fit
+    weight: 25
+    description: Retail, logistics or food distribution.
+  - criterion: Target geography
+    weight: 15
+    description: Operates mainly in Australia or the UK.
+  - criterion: Data / digital signals
+    weight: 20
+    description: E-commerce, loyalty, analytics, cloud or AI initiatives.
+  - criterion: Size fit
+    weight: 10
+    description: 100-5000 employees.
+min_score_for_outreach: 60
+targets_per_segment: 10

@@ -1,0 +1,13 @@
+streamlit>=1.40
+requests>=2.31
+beautifulsoup4>=4.12
+lxml>=5.0
+ddgs>=9.0
+rapidfuzz>=3.0
+tldextract>=5.0
+pydantic>=2.6
+PyYAML>=6.0
+python-dotenv>=1.0
+openai>=1.40
+pandas>=2.0
+pytest>=8.0

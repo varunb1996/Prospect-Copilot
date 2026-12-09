@@ -1,0 +1,56 @@
+seller:
+  name: Orbelkin Data Works
+  description: >-
+    Orbelkin Data Works is a data and AI consultancy that helps multi-site organisations unify data
+    scattered across branches, plants and regional offices into one cloud data platform, then builds
+    dashboards, forecasting and AI assistants on top of it. Typical engagements are a 6-week data
+    audit followed by a 3-6 month platform build on Azure, AWS or GCP.
+  value_proposition: >-
+    One trusted view of operations across every site within a quarter, cutting reporting effort by
+    half and making forecasting and AI use cases possible.
+  website: orbelkin.example
+  competitors:
+    - Accenture
+    - Deloitte
+    - Fractal Analytics
+    - Tiger Analytics
+    - Mu Sigma
+segments:
+  - name: Multi-site hospital groups
+    keywords: [hospital group, hospital chain, multi-specialty hospitals network]
+  - name: Agribusinesses
+    keywords: [agribusiness company, agricultural cooperative, agri inputs company]
+  - name: Manufacturers
+    keywords: [manufacturing company plants, industrial manufacturer]
+  - name: Insurers
+    keywords: [insurance company, general insurance company]
+countries:
+  - India
+  - New Zealand
+  - US
+scoring_rubric:
+  - criterion: Multi-site
+    weight: 30
+    description: Operates several hospitals, plants, branches or regional offices.
+  - criterion: Segment fit
+    weight: 25
+    description: Clearly belongs to one of the target segments.
+  - criterion: Target geography
+    weight: 15
+    description: Headquartered or operating mainly in a target country.
+  - criterion: Growth / digital signals
+    weight: 20
+    description: Expansion, acquisitions, digital transformation, data, cloud or AI initiatives.
+  - criterion: Size fit
+    weight: 10
+    description: Mid-market to large enterprise (roughly 200+ employees); not a tiny local business.
+min_score_for_outreach: 60
+targets_per_segment: 10
+discovery:
+  query_templates:
+    - '{keyword} {country}'
+    - largest {keyword} companies in {country}
+    - '{keyword} {country} official site'
+  results_per_query: 15
+  extra_blocked_domains: []
+  llm_triage: true
