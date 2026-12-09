@@ -216,7 +216,7 @@ with tab_run:
                                      csv_candidates=csv_cands, skip_discovery=csv_only)
                 status.update(label="Finished: " + stats.summary(), state="complete")
             if stats.search_blocked:
-                st.error(BLOCKED_MESSAGE)
+                st.error(stats.search_message or BLOCKED_MESSAGE)
             if stats.quota_exhausted:
                 st.warning("Today's free model requests are used up. The websites already read are saved; "
                            "press 'Finish scoring earlier accounts' tomorrow to score them.")

@@ -39,6 +39,7 @@ class RunStats:
     llm_cache_hits: int = 0
     quota_exhausted: bool = False
     search_blocked: bool = False
+    search_message: str = ""
     seconds: float = 0.0
     accounts: list[dict] = field(default_factory=list)
 
@@ -189,6 +190,7 @@ class Pipeline:
                 work.append((seg, cands, limit))
                 if dstats.get("search_blocked"):
                     self.stats.search_blocked = True
+                    self.stats.search_message = dstats.get("search_message", "")
                     log.error("Skipping search for the remaining segments; processing what was found so far.")
                     break
 

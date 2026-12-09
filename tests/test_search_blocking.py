@@ -11,7 +11,7 @@ class FakeSearcher(Searcher):
     """Searcher whose engine replies come from a list: a list of results, or an Exception."""
 
     def __init__(self, replies, tmp_path, **kw):
-        super().__init__(backends="fake", min_interval_s=0, retry_wait_s=0,
+        super().__init__(backends="fake", min_interval_s=0, retry_wait_s=0, serper_key="",
                          cache=FileCache("search", root=tmp_path), **kw)
         self.replies = list(replies)
         self.engine_calls = 0

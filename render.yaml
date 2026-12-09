@@ -13,6 +13,8 @@ services:
         value: 3.11.9
       - key: OPENROUTER_API_KEY
         sync: false          # secret: you paste it in the Render dashboard, it never lives in git
+      - key: SERPER_API_KEY
+        sync: false          # free at serper.dev; search engines block Render's servers without it
       - key: OPENROUTER_MODEL
         value: nvidia/nemotron-3.5-super-vl:free
       - key: OPENROUTER_FALLBACK_MODELS

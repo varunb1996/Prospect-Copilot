@@ -48,7 +48,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  {r.get('segment', '')[:26]:26} {r['name'][:34]:34} {r['domain'][:28]:28} "
               f"score={str(r.get('score', '-')):>3}  {r.get('result', '')}")
     if stats.search_blocked:
-        print("\nSearch stopped early: " + BLOCKED_MESSAGE.replace("on the Run tab", "with --csv"))
+        print("\nSearch stopped early: " + (stats.search_message or BLOCKED_MESSAGE).replace("on the Run tab", "with --csv"))
     if stats.quota_exhausted:
         print("\nLLM daily quota exhausted: rerun later with --resume (cached work is not repeated).")
     return 0

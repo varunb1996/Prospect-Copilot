@@ -10,7 +10,9 @@ and approves or rejects it. Approved leads come out as a CSV you can drop into y
 
 It costs nothing to run. Search goes through free search engines, scraping uses plain HTTP
 requests, the database is a local SQLite file, and the language model is a free model on
-OpenRouter. The only thing you need is a free OpenRouter API key.
+OpenRouter. On your own computer the only thing you need is a free OpenRouter API key. If you host
+it on a server such as Render, add a free [Serper](https://serper.dev) key as well, because search
+engines block searches from cloud servers (more on that [below](#search-two-ways-to-search)).
 
 ---
 
@@ -88,14 +90,33 @@ anyone's personal data. If you upload an Apollo CSV, only the company name, webs
 country columns are read, and those companies then go through the same website reading as
 everything else.
 
-### Search: the `ddgs` library
+### Search: two ways to search
 
-Searching is done with [`ddgs`](https://pypi.org/project/ddgs/) (the library that used to be
-called `duckduckgo-search`). It's a free metasearch library: it sends your query to public search
-engines the same way a browser would and reads the result pages, so it needs no API key and no
-account. The engines used are set by `SEARCH_BACKENDS` and default to `bing,yahoo,duckduckgo`, in
-that order. (DuckDuckGo on its own was returning nothing when this was built, and some other
-engines return redirect links instead of real addresses, so those are left out.)
+The app picks how to search by whether a `SERPER_API_KEY` is set.
+
+**Without a key (the default): the `ddgs` library.** Searching is done with
+[`ddgs`](https://pypi.org/project/ddgs/) (the library that used to be called `duckduckgo-search`).
+It's a free metasearch library: it sends your query to public search engines the same way a browser
+would and reads the result pages, so it needs no API key and no account. The engines used are set
+by `SEARCH_BACKENDS` and default to `bing,yahoo,duckduckgo`, in that order. (DuckDuckGo on its own
+was returning nothing when this was built, and some other engines return redirect links instead of
+real addresses, so those are left out.) Searches are spaced about 2.5 seconds apart.
+
+This works well from a home or office connection. It does **not** work reliably from cloud
+servers. Render, Streamlit Cloud and similar hosts run in data centres whose addresses are shared
+by thousands of apps, and search engines answer them with errors or empty pages. On Render we saw
+more than half the searches come back empty and the rest return nothing useful.
+
+**With a key: Serper.** [Serper](https://serper.dev) is a paid API for Google search results with
+a free allowance of 2,500 searches and no credit card needed. Because it's an API made for
+programs, it works the same from a server as from your laptop. A run of 3 accounts across 4
+segments uses roughly 20–30 searches, so the free allowance lasts about a hundred runs. Each search
+asks for 10 or 20 Google results for the right country (`gl=in` for India, `gl=nz`, `gl=us`, and so
+on), and the results go through exactly the same filters below. If the key is wrong or the credits
+run out, the run stops searching straight away and says so.
+
+To use it, sign up at serper.dev, copy your API key, and add `SERPER_API_KEY=...` to `.env` (or to
+your host's environment variables). Delete it again to go back to the free engines.
 
 For each segment and country the app builds queries from your `query_templates` and `keywords`,
 for example `hospital chain India` or `largest insurance company companies in US`, and asks for
@@ -224,9 +245,10 @@ cp .env.example .env      # on Windows: copy .env.example .env
 ```ini
 OPENROUTER_API_KEY=sk-or-v1-your-key-here
 OPENROUTER_MODEL=nvidia/nemotron-3.5-super-vl:free
+SERPER_API_KEY=            # optional on your own computer, needed on a server
 ```
 
-`.env` is in `.gitignore`, so your key never ends up on GitHub.
+`.env` is in `.gitignore`, so your keys never end up on GitHub.
 
 **3. Open the app**
 
@@ -378,9 +400,14 @@ The repo includes a `render.yaml`, so Render can set everything up from it.
 1. Push the code to GitHub (your `.env`, the caches and the lead database are ignored and stay on
    your machine).
 2. In [Render](https://dashboard.render.com), choose **New > Blueprint** and pick the repository.
-3. Render reads `render.yaml` and asks for `OPENROUTER_API_KEY`. Paste your key; it's stored as a
-   secret in Render, never in the repo.
+3. Render reads `render.yaml` and asks for `OPENROUTER_API_KEY` and `SERPER_API_KEY`. Paste both;
+   they're stored as secrets in Render, never in the repo. The Serper key is what makes search
+   work on Render (see [Search: two ways to search](#search-two-ways-to-search)).
 4. Wait for the build, then open the URL Render gives you.
+
+If you set the service up before Serper support existed, Render won't ask for the new key. Add it
+yourself: open the service, go to **Environment**, add `SERPER_API_KEY` with your key, and save.
+Render redeploys with it.
 
 Two things to know about Render's free plan: the service goes to sleep after 15 minutes without
 visitors and takes about a minute to wake up, and its disk is wiped on every restart or redeploy.
@@ -403,9 +430,13 @@ to the next company. That's why it always finds a couple of spare companies per 
 cloud hosts like Render, because those addresses are shared by thousands of apps. The app notices
 quickly: each failed search is retried once after two seconds, and once four searches in a row fail
 (or most of them do), it stops searching and processes whatever it already found. Searches that
-fail are never cached, so they don't spoil later runs. On a server, upload a CSV of companies
-instead and tick "Only process the CSV", or run the search on your own computer, where it works
-normally.
+fail are never cached, so they don't spoil later runs. The fix on a server is a free Serper key
+(`SERPER_API_KEY`). Without one, upload a CSV of companies and tick "Only process the CSV", or run
+the search on your own computer, where it works normally.
+
+**"Serper rejected the API key" or "out of credits".** Copy the key again from your serper.dev
+dashboard and check there are credits left. To go back to the free engines, remove
+`SERPER_API_KEY`.
 
 **"Daily free quota exhausted".** You've used your 50 requests for the day. Everything read so far
 is saved. Come back tomorrow and press **Finish scoring earlier accounts** (or run

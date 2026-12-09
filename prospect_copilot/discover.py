@@ -147,18 +147,52 @@ def result_to_candidate(r: dict, segment: str, country: str, extra_blocked: Iter
 
 
 class SearchBlockedError(RuntimeError):
-    """The search engines keep failing: usually they are blocking this server's IP address."""
+    """Search can't continue: engines blocking this server, or the Serper key/credits failing."""
+
+
+class SearchConfigError(RuntimeError):
+    """A problem retrying won't fix, such as a rejected API key or no credits left."""
 
 
 BLOCKED_MESSAGE = (
     "Web search isn't working from this server: most searches failed or came back empty. "
-    "Search engines often block requests from cloud hosts such as Render. Upload a CSV of "
-    "companies on the Run tab, or run the search on your own computer and use this app to review."
+    "Search engines often block requests from cloud hosts such as Render. Add a free Serper key "
+    "(SERPER_API_KEY) to search reliably from a server, upload a CSV of companies on the Run tab, "
+    "or run the search on your own computer and use this app to review."
 )
+SERPER_FAILING_MESSAGE = (
+    "Searches through Serper keep failing or coming back empty. Check that SERPER_API_KEY is "
+    "correct and that your account at serper.dev still has credits."
+)
+
+SERPER_URL = "https://google.serper.dev/search"
+# ddgs-style region ("in-en") -> Google country code where they differ
+_GL_FIX = {"uk": "gb", "xa": "ae"}
+
+
+def serper_params(query: str, region: str, max_results: int) -> dict:
+    params: dict = {"q": query, "num": 10 if max_results <= 10 else 20}
+    if region and region != "wt-wt" and "-" in region:
+        country, lang = region.split("-", 1)
+        params["gl"] = _GL_FIX.get(country, country)
+        params["hl"] = lang
+    return params
+
+
+def parse_serper(data: dict) -> list[dict]:
+    """Serper's JSON -> the same {href, title, body} shape ddgs returns."""
+    return [
+        {"href": r.get("link", ""), "title": r.get("title", ""), "body": r.get("snippet", "")}
+        for r in data.get("organic", []) or []
+        if r.get("link")
+    ]
 
 
 class Searcher:
-    """Throttled, cached wrapper around ddgs that fails fast when searches are being blocked.
+    """Throttled, cached search that fails fast when searches are being blocked.
+
+    Uses Serper (Google results through an API) when SERPER_API_KEY is set, which works from cloud
+    servers. Otherwise it uses the free `ddgs` library, which works well from a home connection.
 
     A failed query is retried once after a short pause, then skipped. If most live queries fail or
     return nothing (after at least `min_sample` of them), or `max_consecutive` fail in a row,
@@ -168,14 +202,23 @@ class Searcher:
     def __init__(
         self,
         backends: str | None = None,
-        min_interval_s: float = 2.5,
+        min_interval_s: float | None = None,
         cache: FileCache | None = None,
         max_consecutive: int = 4,
         min_sample: int = 5,
         max_bad_ratio: float = 0.7,
         retry_wait_s: float = 2.0,
+        serper_key: str | None = None,
     ):
-        self.backends = backends or get_setting("SEARCH_BACKENDS", "bing,yahoo,duckduckgo")
+        self.serper_key = (serper_key if serper_key is not None else get_setting("SERPER_API_KEY", "")).strip()
+        if backends:
+            self.backends = backends
+        elif self.serper_key:
+            self.backends = "serper"
+        else:
+            self.backends = get_setting("SEARCH_BACKENDS", "bing,yahoo,duckduckgo")
+        if min_interval_s is None:  # an API doesn't need the browser-like pacing
+            min_interval_s = 0.3 if self.backends == "serper" else 2.5
         self.min_interval_s = min_interval_s
         self.cache = cache or FileCache("search")
         self.max_consecutive = max_consecutive
@@ -187,8 +230,30 @@ class Searcher:
         self.bad_queries = 0
         self.consecutive_bad = 0
 
+    @property
+    def provider(self) -> str:
+        return "Serper (Google)" if self.backends == "serper" else f"free engines ({self.backends})"
+
+    def _serper_search(self, query: str, region: str, max_results: int) -> list[dict]:
+        import requests
+
+        r = requests.post(
+            SERPER_URL,
+            headers={"X-API-KEY": self.serper_key, "Content-Type": "application/json"},
+            json=serper_params(query, region, max_results),
+            timeout=20,
+        )
+        if r.status_code in (401, 403):
+            raise SearchConfigError("Serper rejected the API key. Check SERPER_API_KEY (copy it again from serper.dev).")
+        if r.status_code in (400, 402) and "credit" in r.text.lower():
+            raise SearchConfigError("Your Serper account is out of credits. Top up at serper.dev or remove SERPER_API_KEY to use the free engines.")
+        r.raise_for_status()
+        return parse_serper(r.json())[:max_results]
+
     def _raw_search(self, query: str, region: str, max_results: int) -> list[dict]:
-        """One call to the search engines. Raises on network errors / blocks."""
+        """One call to the search provider. Raises on network errors / blocks."""
+        if self.backends == "serper":
+            return self._serper_search(query, region, max_results)
         try:
             from ddgs import DDGS
         except ImportError:  # older package name
@@ -215,6 +280,9 @@ class Searcher:
                 results = self._raw_search(query, region, max_results)
                 error = ""
                 break
+            except SearchConfigError as e:  # bad key / no credits: stop right away
+                log.error("Search stopped: %s", e)
+                raise SearchBlockedError(str(e)) from e
             except Exception as e:  # ddgs raises its own types for rate limits / no results / timeouts
                 error = str(e)
                 if "no results" in error.lower():
@@ -237,11 +305,12 @@ class Searcher:
         if self.consecutive_bad >= self.max_consecutive or (
             self.live_queries >= self.min_sample and self.bad_queries / self.live_queries >= self.max_bad_ratio
         ):
+            message = SERPER_FAILING_MESSAGE if self.backends == "serper" else BLOCKED_MESSAGE
             log.error(
                 "Stopping search: %d of %d searches failed (%d in a row). %s",
-                self.bad_queries, self.live_queries, self.consecutive_bad, BLOCKED_MESSAGE,
+                self.bad_queries, self.live_queries, self.consecutive_bad, message,
             )
-            raise SearchBlockedError(BLOCKED_MESSAGE)
+            raise SearchBlockedError(message)
 
 
 def _query_stream(
@@ -364,9 +433,10 @@ def discover_segment(
         for country in list(streams):
             try:
                 batch = next(streams[country], None)
-            except SearchBlockedError:
+            except SearchBlockedError as e:
                 # keep what's already in the pool, stop searching
                 stats["search_blocked"] = True
+                stats["search_message"] = str(e)
                 streams.clear()
                 break
             if batch is None:
@@ -417,6 +487,7 @@ def discover(
     known_names = list(known_names or [])
     stats: dict = {}
     out: list[Candidate] = []
+    log.info("Searching with %s", searcher.provider)
     for seg in segs:
         if on_progress:
             on_progress(f"Discovering {seg.name}")
