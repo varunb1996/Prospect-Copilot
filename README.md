@@ -399,6 +399,14 @@ environment variables second, so the same code works in both places.
 visitors outright, or their `robots.txt` asks bots to stay away. The app respects that and moves on
 to the next company. That's why it always finds a couple of spare companies per segment.
 
+**"Web search isn't working from this server".** Search engines often block requests coming from
+cloud hosts like Render, because those addresses are shared by thousands of apps. The app notices
+quickly: each failed search is retried once after two seconds, and once four searches in a row fail
+(or most of them do), it stops searching and processes whatever it already found. Searches that
+fail are never cached, so they don't spoil later runs. On a server, upload a CSV of companies
+instead and tick "Only process the CSV", or run the search on your own computer, where it works
+normally.
+
 **"Daily free quota exhausted".** You've used your 50 requests for the day. Everything read so far
 is saved. Come back tomorrow and press **Finish scoring earlier accounts** (or run
 `python run_pipeline.py --resume`).

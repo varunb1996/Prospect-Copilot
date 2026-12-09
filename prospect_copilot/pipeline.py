@@ -38,6 +38,7 @@ class RunStats:
     llm_calls: int = 0
     llm_cache_hits: int = 0
     quota_exhausted: bool = False
+    search_blocked: bool = False
     seconds: float = 0.0
     accounts: list[dict] = field(default_factory=list)
 
@@ -186,6 +187,10 @@ class Pipeline:
                 known_n += [c.name for c in cands]
                 self.stats.skipped_duplicates += dstats.get("duplicates", 0)
                 work.append((seg, cands, limit))
+                if dstats.get("search_blocked"):
+                    self.stats.search_blocked = True
+                    log.error("Skipping search for the remaining segments; processing what was found so far.")
+                    break
 
         total = sum((n if n is not None else len(c)) for _, c, n in work) or 1
         done = 0

@@ -24,7 +24,7 @@ from prospect_copilot.config import (
     parse_config,
     save_config,
 )
-from prospect_copilot.discover import candidates_from_csv
+from prospect_copilot.discover import BLOCKED_MESSAGE, candidates_from_csv
 from prospect_copilot.ledger import STATUSES, Ledger
 from prospect_copilot.llm import LLMClient, LLMError
 from prospect_copilot.logging_setup import CallbackHandler, setup_logging
@@ -215,8 +215,11 @@ with tab_run:
                     stats = pipe.run(segments=segs, countries=ctrs, limit_per_segment=int(limit),
                                      csv_candidates=csv_cands, skip_discovery=csv_only)
                 status.update(label="Finished: " + stats.summary(), state="complete")
+            if stats.search_blocked:
+                st.error(BLOCKED_MESSAGE)
             if stats.quota_exhausted:
-                st.warning("LLM daily quota exhausted. Scraped accounts are saved; use 'Score accounts left unscored' later.")
+                st.warning("Today's free model requests are used up. The websites already read are saved; "
+                           "press 'Finish scoring earlier accounts' tomorrow to score them.")
             if stats.accounts:
                 st.dataframe(pd.DataFrame(stats.accounts), width="stretch", hide_index=True)
             st.button("Refresh counts")

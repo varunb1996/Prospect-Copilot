@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 from prospect_copilot.config import load_config
-from prospect_copilot.discover import candidates_from_csv
+from prospect_copilot.discover import BLOCKED_MESSAGE, candidates_from_csv
 from prospect_copilot.ledger import Ledger
 from prospect_copilot.logging_setup import setup_logging
 from prospect_copilot.paths import DEFAULT_CONFIG, DEFAULT_DB
@@ -47,6 +47,8 @@ def main(argv: list[str] | None = None) -> int:
     for r in stats.accounts:
         print(f"  {r.get('segment', '')[:26]:26} {r['name'][:34]:34} {r['domain'][:28]:28} "
               f"score={str(r.get('score', '-')):>3}  {r.get('result', '')}")
+    if stats.search_blocked:
+        print("\nSearch stopped early: " + BLOCKED_MESSAGE.replace("on the Run tab", "with --csv"))
     if stats.quota_exhausted:
         print("\nLLM daily quota exhausted: rerun later with --resume (cached work is not repeated).")
     return 0

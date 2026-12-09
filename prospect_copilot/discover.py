@@ -146,46 +146,102 @@ def result_to_candidate(r: dict, segment: str, country: str, extra_blocked: Iter
     )
 
 
-class Searcher:
-    """Throttled, cached, backing-off wrapper around ddgs."""
+class SearchBlockedError(RuntimeError):
+    """The search engines keep failing: usually they are blocking this server's IP address."""
 
-    def __init__(self, backends: str | None = None, min_interval_s: float = 2.5, cache: FileCache | None = None):
+
+BLOCKED_MESSAGE = (
+    "Web search isn't working from this server: most searches failed or came back empty. "
+    "Search engines often block requests from cloud hosts such as Render. Upload a CSV of "
+    "companies on the Run tab, or run the search on your own computer and use this app to review."
+)
+
+
+class Searcher:
+    """Throttled, cached wrapper around ddgs that fails fast when searches are being blocked.
+
+    A failed query is retried once after a short pause, then skipped. If most live queries fail or
+    return nothing (after at least `min_sample` of them), or `max_consecutive` fail in a row,
+    it raises SearchBlockedError so the run stops searching instead of grinding on.
+    """
+
+    def __init__(
+        self,
+        backends: str | None = None,
+        min_interval_s: float = 2.5,
+        cache: FileCache | None = None,
+        max_consecutive: int = 4,
+        min_sample: int = 5,
+        max_bad_ratio: float = 0.7,
+        retry_wait_s: float = 2.0,
+    ):
         self.backends = backends or get_setting("SEARCH_BACKENDS", "bing,yahoo,duckduckgo")
         self.min_interval_s = min_interval_s
         self.cache = cache or FileCache("search")
+        self.max_consecutive = max_consecutive
+        self.min_sample = min_sample
+        self.max_bad_ratio = max_bad_ratio
+        self.retry_wait_s = retry_wait_s
         self._last = 0.0
         self.live_queries = 0
+        self.bad_queries = 0
+        self.consecutive_bad = 0
 
-    def search(self, query: str, region: str, max_results: int) -> list[dict]:
-        key = {"q": query, "region": region, "n": max_results, "b": self.backends}
-        hit = self.cache.get_json(key)
-        if hit is not None:
-            return hit
+    def _raw_search(self, query: str, region: str, max_results: int) -> list[dict]:
+        """One call to the search engines. Raises on network errors / blocks."""
         try:
             from ddgs import DDGS
         except ImportError:  # older package name
             from duckduckgo_search import DDGS  # type: ignore
+        return DDGS().text(query, region=region, max_results=max_results, backend=self.backends) or []
+
+    def _throttle(self) -> None:
+        wait = self.min_interval_s - (time.time() - self._last)
+        if wait > 0:
+            time.sleep(wait + random.uniform(0, 0.5))
+        self._last = time.time()
+
+    def search(self, query: str, region: str, max_results: int) -> list[dict]:
+        key = {"q": query, "region": region, "n": max_results, "b": self.backends}
+        hit = self.cache.get_json(key)
+        if hit:  # only non-empty results are cached, so a blocked run never poisons the cache
+            return hit
 
         results: list[dict] = []
-        for attempt in range(3):
-            wait = self.min_interval_s - (time.time() - self._last)
-            if wait > 0:
-                time.sleep(wait + random.uniform(0, 1))
-            self._last = time.time()
+        error = ""
+        for attempt in range(2):  # one quick retry, then give up on this query
+            self._throttle()
             try:
-                self.live_queries += 1
-                results = DDGS().text(query, region=region, max_results=max_results, backend=self.backends) or []
+                results = self._raw_search(query, region, max_results)
+                error = ""
                 break
-            except Exception as e:  # ddgs raises its own exception types for ratelimit / no results
-                msg = str(e)
-                if "no results" in msg.lower():
-                    results = []
+            except Exception as e:  # ddgs raises its own types for rate limits / no results / timeouts
+                error = str(e)
+                if "no results" in error.lower():
                     break
-                backoff = 8 * 2**attempt
-                log.warning("Search error for %r (%s); retry in %ss", query, msg[:120], backoff)
-                time.sleep(backoff)
-        self.cache.set_json(key, results)
+                if attempt == 0:
+                    time.sleep(self.retry_wait_s)
+
+        self.live_queries += 1
+        if results:
+            self.consecutive_bad = 0
+            self.cache.set_json(key, results)
+        else:
+            self.bad_queries += 1
+            self.consecutive_bad += 1
+            log.warning("Search failed for %r: %s", query, (error or "no results")[:100])
+            self._check_blocked()
         return results
+
+    def _check_blocked(self) -> None:
+        if self.consecutive_bad >= self.max_consecutive or (
+            self.live_queries >= self.min_sample and self.bad_queries / self.live_queries >= self.max_bad_ratio
+        ):
+            log.error(
+                "Stopping search: %d of %d searches failed (%d in a row). %s",
+                self.bad_queries, self.live_queries, self.consecutive_bad, BLOCKED_MESSAGE,
+            )
+            raise SearchBlockedError(BLOCKED_MESSAGE)
 
 
 def _query_stream(
@@ -306,7 +362,13 @@ def discover_segment(
     while len(found) < limit and streams:
         # one more query per country
         for country in list(streams):
-            batch = next(streams[country], None)
+            try:
+                batch = next(streams[country], None)
+            except SearchBlockedError:
+                # keep what's already in the pool, stop searching
+                stats["search_blocked"] = True
+                streams.clear()
+                break
             if batch is None:
                 del streams[country]
                 continue
@@ -359,6 +421,8 @@ def discover(
         if on_progress:
             on_progress(f"Discovering {seg.name}")
         out += discover_segment(cfg, seg, countries, limit, known_domains, known_names, searcher, stats, llm=llm)
+        if stats.get("search_blocked"):
+            break
     stats["found"] = len(out)
     stats["live_queries"] = searcher.live_queries
     return out, stats
