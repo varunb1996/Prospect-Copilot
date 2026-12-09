@@ -13,12 +13,11 @@ from typing import Callable
 from .config import ICPConfig
 from .dedupe import dedupe
 from .discover import Searcher, discover
-from .enrich import Enrichment, enrich_account
+from .assess import assess_account, outside_target_area
 from .ledger import Ledger
 from .llm import LLMClient, LLMQuotaError
 from .logging_setup import get_logger
 from .models import Candidate
-from .personalize import personalize_account
 from .scrape import Scraper
 
 log = get_logger("pipeline")
@@ -34,6 +33,7 @@ class RunStats:
     scrape_failed: int = 0
     scored: int = 0
     drafted: int = 0
+    outside_area: int = 0
     errors: int = 0
     llm_calls: int = 0
     llm_cache_hits: int = 0
@@ -46,7 +46,7 @@ class RunStats:
     def summary(self) -> str:
         return (
             f"discovered={self.discovered} scraped={self.scraped} scrape_failed={self.scrape_failed} "
-            f"scored={self.scored} drafted={self.drafted} errors={self.errors} "
+            f"scored={self.scored} drafted={self.drafted} outside_countries={self.outside_area} errors={self.errors} "
             f"llm_calls={self.llm_calls} llm_cache_hits={self.llm_cache_hits} in {self.seconds:.0f}s"
         )
 
@@ -68,6 +68,7 @@ class Pipeline:
         self.searcher = searcher or Searcher()
         self._progress = progress
         self.stats = RunStats()
+        self.run_countries: list[str] = list(cfg.countries)
 
     def progress(self, frac: float, msg: str) -> None:
         log.info(msg)
@@ -79,7 +80,11 @@ class Pipeline:
 
     # ------------------------------------------------------------ per account
     def process(self, cand: Candidate) -> bool:
-        """Scrape, score and (if qualified) draft one account. Returns True if scraped OK."""
+        """Scrape, score and (if qualified) draft one account.
+
+        Returns True if the account counts towards the per-segment target (scraped OK and, with
+        strict geography, inside the target countries).
+        """
         s = self.stats
         acc_id = self.ledger.add_candidate(cand)
         if acc_id is None and self.ledger.get(cand.domain) is None:
@@ -106,21 +111,29 @@ class Pipeline:
                 s.accounts.append(row)
                 return True
 
-            enr: Enrichment = enrich_account(self.llm, self.cfg, cand, scraped)
+            # One request scores the account and, if it qualifies, drafts the email too
+            enr, draft, problems = assess_account(self.llm, self.cfg, cand, scraped, self.run_countries)
             s.scored += 1
+            out_of_area = outside_target_area(self.cfg, enr.country, self.run_countries)
+            reason = enr.score_reason
+            if out_of_area:
+                reason = f"Outside target countries (headquartered in {enr.country}). {reason}"
             self.ledger.update(
                 cand.domain,
                 enrichment_json=enr.model_dump(),
                 icp_score=enr.icp_score,
-                score_reason=enr.score_reason,
+                score_reason=reason,
                 status="scored",
                 error="",
             )
             row.update(score=enr.icp_score)
-            log.info("  = %s scored %d", cand.domain, enr.icp_score)
+            log.info("  = %s scored %d%s", cand.domain, enr.icp_score,
+                     f" (outside target countries: {enr.country})" if out_of_area else "")
 
-            if enr.icp_score >= self.cfg.min_score_for_outreach:
-                draft, problems = personalize_account(self.llm, self.cfg, cand, scraped, enr)
+            if out_of_area:
+                s.outside_area += 1
+                row["result"] = f"skipped: headquartered in {enr.country}"
+            elif draft is not None:
                 s.drafted += 1
                 self.ledger.update(
                     cand.domain,
@@ -135,7 +148,7 @@ class Pipeline:
             else:
                 row["result"] = "below threshold"
             s.accounts.append(row)
-            return True
+            return not out_of_area  # out-of-area accounts don't count towards the per-segment target
         except LLMQuotaError as e:
             s.quota_exhausted = True
             s.errors += 1
@@ -166,6 +179,7 @@ class Pipeline:
         limit = limit_per_segment or cfg.targets_per_segment
         seg_names = [s.name for s in cfg.segments if not segments or s.name in segments]
         countries = countries or cfg.countries
+        self.run_countries = list(countries)
 
         work: list[tuple[str, list[Candidate], int | None]] = []  # (label, candidates, needed)
 

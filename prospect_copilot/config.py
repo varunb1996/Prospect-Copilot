@@ -63,6 +63,8 @@ class ICPConfig(BaseModel):
     countries: list[str]
     scoring_rubric: list[RubricItem]
     min_score_for_outreach: int = Field(60, ge=0, le=100)
+    # Drop companies headquartered outside `countries` (checked after search and again after scoring)
+    strict_geography: bool = True
     targets_per_segment: int = Field(10, ge=1, le=200)
     discovery: Discovery = Field(default_factory=Discovery)
 

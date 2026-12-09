@@ -38,4 +38,5 @@ scoring_rubric:
     weight: 10
     description: 100-5000 employees.
 min_score_for_outreach: 60
+strict_geography: true  # drop companies headquartered outside the countries above
 targets_per_segment: 10

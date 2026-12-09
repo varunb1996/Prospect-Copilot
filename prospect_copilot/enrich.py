@@ -63,7 +63,9 @@ EXAMPLE = (
 )
 
 
-def build_messages(cfg: ICPConfig, cand: Candidate, scraped: ScrapeResult) -> list[dict]:
+def build_messages(
+    cfg: ICPConfig, cand: Candidate, scraped: ScrapeResult, extra_task: str = "", example: str = EXAMPLE
+) -> list[dict]:
     system = (
         "You are a meticulous B2B account researcher. Use ONLY facts in the provided website text; "
         "if something is not stated, make a cautious estimate and say so in score_reason. "
@@ -93,8 +95,8 @@ Task: research this account for {cfg.seller.name}.
 - score_breakdown: points awarded per rubric criterion
 - icp_score: integer 0-100 (sum of the breakdown)
 - score_reason: 1-2 sentences justifying the score
-
-Return JSON exactly in this shape: {EXAMPLE}"""
+{extra_task}
+Return JSON exactly in this shape: {example}"""
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
 

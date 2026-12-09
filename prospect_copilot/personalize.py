@@ -102,12 +102,27 @@ def personalize_account(
     msgs = build_messages(cfg, cand, scraped, enr)
     draft, problems = check_draft(llm.complete_json(msgs, Draft, max_tokens=700), scraped)
     if problems:
-        log.info("Draft for %s needs fixes: %s", cand.domain, "; ".join(problems))
-        retry = msgs + [
-            {"role": "assistant", "content": draft.model_dump_json()},
-            {"role": "user", "content": "Fix these problems and return the full JSON again:\n- " + "\n- ".join(problems)},
-        ]
-        draft2, problems2 = check_draft(llm.complete_json(retry, Draft, max_tokens=700), scraped)
-        if len(problems2) <= len(problems):
-            draft, problems = draft2, problems2
+        draft, problems = retry_draft(llm, cfg, cand, scraped, enr, draft, problems, msgs)
+    return draft, problems
+
+
+def retry_draft(
+    llm: LLMClient,
+    cfg: ICPConfig,
+    cand: Candidate,
+    scraped: ScrapeResult,
+    enr: Enrichment,
+    draft: Draft,
+    problems: list[str],
+    msgs: list[dict] | None = None,
+) -> tuple[Draft, list[str]]:
+    """One request to fix a draft that failed the checks. Keeps whichever version has fewer problems."""
+    log.info("Draft for %s needs fixes: %s", cand.domain, "; ".join(problems))
+    retry = (msgs or build_messages(cfg, cand, scraped, enr)) + [
+        {"role": "assistant", "content": draft.model_dump_json()},
+        {"role": "user", "content": "Fix these problems and return the full JSON again:\n- " + "\n- ".join(problems)},
+    ]
+    draft2, problems2 = check_draft(llm.complete_json(retry, Draft, max_tokens=700), scraped)
+    if len(problems2) <= len(problems):
+        return draft2, problems2
     return draft, problems

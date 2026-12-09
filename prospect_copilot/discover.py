@@ -19,6 +19,7 @@ from .cache import FileCache
 from .llm import LLMModel
 from .config import ICPConfig, Segment
 from .dedupe import dedupe, normalize_domain
+from .geo import in_target_countries
 from .logging_setup import get_logger
 from .models import Candidate
 from .settings import get_setting
@@ -343,8 +344,14 @@ class Triage(LLMModel):
     results: list[TriageItem]
 
 
-def llm_triage(llm, cfg: ICPConfig, segment: Segment, pool: list[Candidate]) -> list[Candidate]:
-    """One LLM call: keep only official websites of operating companies in the segment."""
+def llm_triage(
+    llm, cfg: ICPConfig, segment: Segment, pool: list[Candidate], countries: list[str] | None = None
+) -> list[Candidate]:
+    """One LLM call: keep only official websites of operating companies in the segment.
+
+    With `strict_geography`, companies the model places outside the target countries are dropped
+    here, before any website is read or any scoring request is spent on them.
+    """
     lines = [
         f"{i}. domain={c.domain} | title={c.name} | searched_country={c.country} | snippet={c.snippet[:160]}"
         for i, c in enumerate(pool)
@@ -371,10 +378,15 @@ def llm_triage(llm, cfg: ICPConfig, segment: Segment, pool: list[Candidate]) -> 
         max_tokens=3000,
     )
     by_idx = {t.index: t for t in triage.results}
+    targets = countries or cfg.countries
     kept = []
     for i, c in enumerate(pool):
         t = by_idx.get(i)
         if t and t.is_target_company:
+            if cfg.strict_geography and in_target_countries(t.country, targets) is False:
+                log.info("  - %s (%s): headquartered in %s, outside %s", t.company_name or c.name,
+                         c.domain, t.country, ", ".join(targets))
+                continue
             kept.append(c.model_copy(update={
                 "name": (t.company_name or c.name).strip()[:120],
                 "country": t.country or c.country,
@@ -453,7 +465,7 @@ def discover_segment(
             continue
         if use_llm:
             try:
-                accepted = llm_triage(llm, cfg, segment, pool)
+                accepted = llm_triage(llm, cfg, segment, pool, countries)
                 stats["triage_rejected"] = stats.get("triage_rejected", 0) + len(pool) - len(accepted)
             except Exception as e:  # LLM down / quota: fall back to heuristics
                 log.warning("LLM triage failed (%s); using heuristic results", e)

@@ -26,7 +26,10 @@ US. Here's what happens when you press the button:
    messy: Wikipedia lists, news articles, job boards, "top 10" blog posts, directories. Most of that
    is filtered out by rules, and whatever is left gets one quick check by the language model, which
    keeps only the official websites of real companies in that segment and cleans up their names
-   ("Apollohospitals" becomes "Apollo Hospitals").
+   ("Apollohospitals" becomes "Apollo Hospitals"). It also works out where each company is
+   headquartered, and companies based outside your target countries are dropped right there,
+   before any time or model requests are spent on them (see
+   [Only companies in your countries](#only-companies-in-your-countries)).
 
 2. **Remove duplicates.** Website addresses are normalised (`https://www.careers.apollohospitals.com/jobs`
    becomes `apollohospitals.com`), and company names are compared loosely so "Fonterra Co-operative
@@ -46,10 +49,13 @@ US. Here's what happens when you press the button:
    the score.
 
 5. **Draft.** Companies that score at or above your threshold (60 by default) get a first line and
-   a three-sentence email. The first line has to cite one concrete fact from their site, and the
-   app checks that the fact is really on the page and stores the link to that page next to the
-   draft, so you can verify it in one click. Drafts with flattery ("impressive", "I admire") or the
-   wrong length are sent back for one rewrite.
+   a three-sentence email. To save requests, this happens in the **same model request** as the
+   scoring: the model scores the company and, only if it qualifies, writes the email in the same
+   reply. The first line has to cite one concrete fact from their site, and the app checks that the
+   fact is really on the page and stores the link to that page next to the draft, so you can verify
+   it in one click. Only if a draft fails those checks (flattery such as "impressive" or "I admire",
+   the wrong length, a fact that isn't on the page) or is missing is a second request made to fix
+   it. Most companies cost one request.
 
 6. **Keep a record.** Everything lands in a SQLite ledger with a status (`new`, `scored`,
    `drafted`, `approved`, `rejected`, `sent`) and timestamps, so the next run knows what you've
@@ -62,8 +68,8 @@ flowchart LR
     subgraph run ["One run (run_pipeline.py)"]
         FIND["Find<br/>search + filters<br/>+ one model check per segment"] --> DEDUPE["Remove duplicates<br/>domains + fuzzy names"]
         DEDUPE --> READ["Read the website<br/>robots.txt, polite, cached"]
-        READ --> SCORE["Score<br/>validated JSON"]
-        SCORE -->|"score at or above threshold"| DRAFT["Draft<br/>first line + 3 sentences<br/>with the source page"]
+        READ --> SCORE["Score + draft<br/>one request,<br/>validated JSON"]
+        SCORE -->|"score at or above threshold<br/>and in your countries"| DRAFT["Draft checks<br/>fact on the page,<br/>source link, 3 sentences"]
     end
     SCORE --> LEDGER[("Ledger<br/>SQLite")]
     DRAFT --> LEDGER
@@ -340,6 +346,7 @@ scoring_rubric:                   # points per criterion; ideally they add up to
     weight: 25
 
 min_score_for_outreach: 60        # below this, no draft is written
+strict_geography: true            # drop companies headquartered outside `countries`
 targets_per_segment: 10           # default number of accounts per segment
 
 discovery:                        # optional fine-tuning
@@ -358,6 +365,28 @@ Two more examples live in `configs/`:
 
 Load either one from **Setup** to see how different the results look.
 
+### Only companies in your countries
+
+With `strict_geography: true` (the default, and the "Only companies headquartered in these
+countries" box on **Setup**), a company has to be headquartered in one of your target countries to
+get through. Searching "hospital group India" happily turns up a Malaysian group with Indian
+hospitals; without this rule it would lose only the 15 geography points and could still qualify.
+
+The country is checked twice:
+
+1. **After search.** The same model request that weeds out news sites and directories also says
+   where each company is headquartered. Companies based elsewhere are dropped there and then, so no
+   time is spent reading their website and no model request is spent scoring them. The pipeline
+   moves on to a spare company instead.
+2. **After scoring.** The score also records the headquarters country, read from the company's
+   own website. If that turns out to be outside your countries (this catches CSV imports and
+   anything the first check got wrong), the company is kept in the ledger with its score and a note
+   saying why, but gets no draft and doesn't count towards your accounts per segment.
+
+Country names are matched loosely, so "US", "USA" and "United States of America" are the same, as
+are "NZ" and "Aotearoa New Zealand". If the headquarters can't be worked out, the company is given
+the benefit of the doubt. Set `strict_geography: false` to go back to geography only costing points.
+
 ---
 
 ## The free tier, honestly
@@ -366,9 +395,12 @@ Free OpenRouter models come with limits. On a free account you get **50 model re
 (1,000 if you've ever bought $10 of credit) and about 20 a minute. You can see how many you have
 left today on your [OpenRouter activity page](https://openrouter.ai/activity).
 
-A run costs about one request per segment for the search check, plus two or three per account that
-gets scored and drafted. A run of 3 accounts across 4 segments used 20 requests. The AI visibility
-check uses six. The app waits and retries when the model says it's busy, falls back to other free
+A run costs about one request per segment for the search check, plus usually one per company,
+since scoring and drafting share a single request. A second request is only needed when a draft
+fails its checks. A run of 3 accounts across 4 segments takes about 16 requests. The AI visibility
+check uses six. On the free 50-a-day allowance that's two or three runs of that size a day; a
+one-time $10 top-up on OpenRouter raises the free-model allowance to 1,000 a day (the free models
+still cost nothing, so the credit stays in your account). The app waits and retries when the model says it's busy, falls back to other free
 models if one is overloaded, and caches every answer, so rerunning the same accounts costs nothing.
 
 Free model names change from time to time. If yours disappears, pick another one ending in

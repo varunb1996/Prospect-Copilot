@@ -122,6 +122,12 @@ with tab_setup:
             countries = a.text_input("Countries / regions (comma-separated)", ", ".join(cfg.countries))
             min_score = b.slider("Min score for outreach", 0, 100, cfg.min_score_for_outreach)
             per_seg = c.number_input("Target accounts per segment", 1, 200, cfg.targets_per_segment)
+            strict_geo = st.checkbox(
+                "Only companies headquartered in these countries",
+                value=cfg.strict_geography,
+                help="Companies based elsewhere are dropped right after search, before their website is "
+                     "read, and never get a draft. Turn off to let them through and only lose geography points.",
+            )
 
             st.markdown("#### How accounts are scored")
             rub_df = st.data_editor(
@@ -147,6 +153,7 @@ with tab_setup:
                     for _, r in rub_df.iterrows() if str(r["criterion"] or "").strip() and str(r["criterion"]) != "None"
                 ]
                 new.min_score_for_outreach, new.targets_per_segment = int(min_score), int(per_seg)
+                new.strict_geography = bool(strict_geo)
                 validated = ICPConfig.model_validate(new.model_dump())
                 st.session_state.cfg_text = dump_config(validated)
                 st.session_state.flash = "Profile updated for this session. Save it to keep it next time."
