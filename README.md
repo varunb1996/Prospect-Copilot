@@ -460,3 +460,10 @@ This tool reads public company websites, slowly, and only where `robots.txt` all
 collect personal data about individuals, and it never sends email. Keep it that way: review every
 draft, follow the anti-spam rules in the countries you're writing to, and give people an easy way
 to say no.
+
+---
+
+## License
+
+Released under the [MIT License](LICENSE). You're free to use, change and share it, including
+commercially, as long as the copyright notice stays with the code.
